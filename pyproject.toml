@@ -1,0 +1,33 @@
+[project]
+name = "ragtube"
+version = "0.1.0"
+description = "Local RAG knowledge base over YouTube content, exposed to Claude Code via MCP."
+readme = "README.md"
+authors = [
+    { name = "Christian Larios", email = "christiandlf15@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "faster-whisper>=1.2.1",
+    "mcp[cli]>=1.27.0",
+    "openai>=2.32.0",
+    "python-dotenv>=1.2.2",
+    "questionary>=2.0.1",
+    "sqlite-vec>=0.1.9",
+    "tiktoken>=0.12.0",
+    "typer>=0.25.0",
+    "yt-dlp[default,curl-cffi]>=2026.3.17",
+]
+
+[project.scripts]
+ragtube = "ragtube.cli:main"
+ragtube-mcp = "ragtube.mcp_server:main"
+
+[build-system]
+requires = ["uv_build>=0.11.7,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]

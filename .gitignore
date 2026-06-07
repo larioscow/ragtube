@@ -1,0 +1,19 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local config and data
+.env
+data/
+.pytest_cache/
+
+# Tooling state (not part of the project)
+.desloppify/
+.claude/
