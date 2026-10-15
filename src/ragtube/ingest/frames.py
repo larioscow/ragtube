@@ -65,6 +65,7 @@ def _download_video(video_id: str, dest_dir: Path, cfg: Config) -> Path:
     opts = {
         "quiet": True,
         "no_warnings": True,
+        "noprogress": True,  # stdout is the MCP channel; see download_audio
         "format": (
             f"best[height<={height}][ext=mp4]/best[height<={height}]/"
             f"bestvideo[height<={height}]+bestaudio/best"

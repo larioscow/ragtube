@@ -174,3 +174,44 @@ def test_fetch_video_metadata_includes_retry_opts(monkeypatch, tmp_path):
     for key in retry_keys:
         assert key in captured, f"metadata opts missing retry key {key!r}"
     assert captured["retries"] == 5
+
+
+# -- MCP stdio: downloads must not draw a progress bar on stdout --------------
+
+
+def test_downloads_keep_stdout_clean_for_mcp(monkeypatch, tmp_path):
+    # Under the MCP server stdout is the JSON-RPC channel. yt-dlp draws its
+    # progress bar there even when quiet, which broke a live reel ingest
+    # ("Failed to parse JSONRPC message from server").
+    cfg = _cfg(tmp_path)
+    seen: list[dict] = []
+
+    class _FakeYDL:
+        def __init__(self, opts):
+            seen.append(opts)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def download(self, _urls):
+            pass
+
+        def extract_info(self, _url, download=False):
+            return {"id": "abc", "ext": "mp4"}
+
+        def prepare_filename(self, _info):
+            return str(tmp_path / "missing.mp4")
+
+    monkeypatch.setattr(youtube_mod, "YoutubeDL", _FakeYDL)
+    monkeypatch.setattr(frames_mod, "YoutubeDL", _FakeYDL)
+    monkeypatch.setattr(youtube_mod, "_ensure_ffmpeg", lambda: None)
+    # The fakes write no file, so both raise after building their options.
+    with pytest.raises(RuntimeError, match="Audio download failed"):
+        youtube_mod.download_audio("ig:abc", cfg.audio_cache_dir, cfg)
+    with pytest.raises(frames_mod.FrameExtractionError):
+        frames_mod._download_video("ig:abc", cfg.audio_cache_dir, cfg)
+    assert len(seen) == 2
+    assert all(opts.get("noprogress") for opts in seen)

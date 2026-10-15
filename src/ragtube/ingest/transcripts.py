@@ -10,6 +10,7 @@ from typing import Literal
 from yt_dlp import YoutubeDL
 
 from ..config import Config
+from . import instagram
 from .chunker import Segment
 from .youtube import _auth_opts, _build_url, _retry_opts, download_audio
 
@@ -122,7 +123,11 @@ def _try_fetch_captions(
 
 def _transcribe_with_whisper(audio_path: Path, cfg: Config) -> list[Segment]:
     model = _load_whisper(cfg)
-    segments_iter, _info = model.transcribe(str(audio_path), beam_size=5)
+    # VAD skips music-only stretches, where Whisper otherwise hallucinates text
+    # (a no-speech reel came back as "3…4…5…"); clear speech is unaffected.
+    segments_iter, _info = model.transcribe(
+        str(audio_path), beam_size=5, vad_filter=True
+    )
     segments: list[Segment] = []
     for seg in segments_iter:
         text = (seg.text or "").strip()
@@ -136,7 +141,10 @@ def fetch_transcript(
     video_id: str, cfg: Config
 ) -> tuple[list[Segment], TranscriptSource]:
     """Return (segments, source). Captions if available, else Whisper transcription."""
-    captions = _try_fetch_captions(video_id, cfg)
+    # Reels have no caption tracks; asking would just spend an Instagram request.
+    captions = (
+        None if video_id.startswith(instagram.PREFIX) else _try_fetch_captions(video_id, cfg)
+    )
     if captions:
         return captions, "captions"
 

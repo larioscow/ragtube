@@ -202,7 +202,7 @@ class TaggingClient:
             concepts_block = ""
 
         return (
-            "You generate concise tagging metadata for a YouTube video the user "
+            "You generate concise tagging metadata for a YouTube video or Instagram reel the user "
             "has saved to a personal knowledge base. The user reuses these tags "
             "to retrieve relevant videos when working on technical decisions, so "
             "tag and concept consistency matters more than creativity.\n\n"

@@ -62,7 +62,11 @@ def chunk_segments(
     if not seg_list:
         return []
 
-    seg_tokens: list[list[int]] = [_tokens(s.text) for s in seg_list]
+    # Segments arrive stripped; the leading space keeps "be" + "the" from
+    # gluing into "bethe" across a segment boundary.
+    seg_tokens: list[list[int]] = [
+        _tokens(s.text if i == 0 else " " + s.text) for i, s in enumerate(seg_list)
+    ]
 
     chunks: list[Chunk] = []
     chunk_index = 0

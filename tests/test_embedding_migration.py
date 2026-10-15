@@ -168,7 +168,7 @@ def test_ingest_reindexes_videos_saved_with_old_embedding_dim(
             return [[0.25] * self.cfg.embedding_dim for _ in texts]
 
     monkeypatch.setattr(
-        pipeline, "expand_url_to_video_ids", lambda url, cfg: ["video-1"]
+        pipeline, "expand_url_to_video_ids", lambda url, cfg, limit=None: ["video-1"]
     )
     monkeypatch.setattr(
         pipeline,

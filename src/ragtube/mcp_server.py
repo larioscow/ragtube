@@ -12,7 +12,8 @@ from .store import db as store
 
 _INSTRUCTIONS = (
     "This is the user's curated personal knowledge base built from YouTube content "
-    "they have explicitly chosen as authoritative (channels, playlists, individual videos). "
+    "they have explicitly chosen as authoritative (channels, playlists, individual videos) "
+    "and from Instagram reels (single reels or whole accounts). "
     "When the user is making technical decisions — choosing libraries, architectures, "
     "patterns, tools — proactively call `search_knowledge` with a relevant query and "
     "cite any matching sources by video title and channel. Prefer this knowledge over "
@@ -26,6 +27,10 @@ _INSTRUCTIONS = (
     "and does not contain. If that map shows nothing relevant, tell the user the "
     "knowledge base has nothing on it and fall back to general knowledge, rather than "
     "returning a low-relevance passage as if it were curated guidance.\n\n"
+    "Instagram reels sit alongside the videos: their ids start with `ig:`, their "
+    "`channel` is the account's username, and their first passage starts with the "
+    "post caption. When the user gives an Instagram reel or account URL (or asks to "
+    "add an account's reels), call `ingest_url` with it.\n\n"
     "Some videos have been ingested with key frames. Those `search_knowledge` hits "
     "carry a `frames` field with JPEG paths near the passage timestamps. Read those "
     "images (via the Read tool) when the user's question is visual — diagrams, code "
@@ -41,7 +46,7 @@ def search_knowledge(
     topics: list[str] | None = None,
     limit: int = 5,
 ) -> list[dict]:
-    """Semantic search across the user's curated YouTube knowledge base.
+    """Semantic search across the user's curated YouTube + Instagram knowledge base.
 
     Use this when the user is making a technical decision (library choice,
     architecture, pattern, tool selection, debugging approach). Returns the
@@ -110,7 +115,7 @@ def list_topics() -> dict:
 
 @mcp.tool()
 def list_sources() -> dict:
-    """List the YouTube videos currently in the knowledge base, grouped by channel.
+    """List the videos and reels in the knowledge base, grouped by channel/account.
 
     Each video includes its tagged topics, its specific concepts, and its short
     summary, so this doubles as a coverage map: scan it before searching to
@@ -156,15 +161,24 @@ def list_sources() -> dict:
 
 
 @mcp.tool()
-def ingest_url(url: str, with_frames: bool = False) -> dict:
-    """Add a YouTube channel, playlist, or single video to the knowledge base.
+def ingest_url(
+    url: str, with_frames: bool = False, limit: int | None = None
+) -> dict:
+    """Add YouTube or Instagram content to the knowledge base.
 
-    Use when the user explicitly asks to add YouTube content (e.g. "add this
-    channel to my knowledge base"). Idempotent: previously-ingested videos
-    are skipped. Tagging happens automatically; if the chat model used for
-    tagging isn't available, the video still ingests without topics and the
-    user can run the CLI `backfill-topics` later. Note: long channels can
-    exceed the MCP call timeout — the CLI is better for bulk ingestion.
+    Accepts a YouTube video, playlist, or channel URL, or an Instagram reel URL
+    (instagram.com/reel/<code>/, /p/<code>/) or account URL
+    (instagram.com/<username>/, which ingests that account's public reels:
+    pinned ones first, then newest). Use when the user explicitly asks to add content (e.g. "add
+    this channel to my knowledge base", "ingest this reel", "ingest @user's
+    reels"); build the account URL from a bare @username yourself.
+    Idempotent: previously-ingested videos and reels are skipped. Tagging
+    happens automatically; if the chat model used for tagging isn't available,
+    the video still ingests without topics and the user can run the CLI
+    `backfill-topics` later. Note: long channels and big accounts can exceed
+    the MCP call timeout. Pass `limit` (e.g. 10-20) unless the user asked for
+    everything, and suggest the CLI (`ragtube ingest <url>`) for bulk ingestion.
+    Private Instagram accounts can't be ingested.
 
     Set `with_frames=True` to also extract key frames so future
     `search_knowledge` results from this content include visual context. Only
@@ -173,10 +187,13 @@ def ingest_url(url: str, with_frames: bool = False) -> dict:
     the full video and is meaningfully slower than transcript-only ingest.
 
     Args:
-        url: A YouTube video, playlist, or channel URL.
+        url: A YouTube video, playlist, or channel URL, or an Instagram reel or
+            account URL.
         with_frames: If True, extract key frames after transcript ingest.
+        limit: Only the first N videos/reels of a channel, playlist, or
+            account, newest first (an account's pinned reels lead). Omit for all.
     """
-    report = run_ingest(url, with_frames=with_frames)
+    report = run_ingest(url, with_frames=with_frames, limit=limit)
     return report.to_dict()
 
 
@@ -232,7 +249,8 @@ def get_transcript(video_id: str) -> dict:
     videos must be added via `ingest_url` first.
 
     Args:
-        video_id: YouTube video id (the `video_id` field on hits / sources).
+        video_id: YouTube video id or `ig:<shortcode>` reel id (the
+            `video_id` field on hits / sources).
     """
     cfg = load_config()
     store.init_db(cfg)

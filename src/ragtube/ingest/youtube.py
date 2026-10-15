@@ -9,6 +9,7 @@ from pathlib import Path
 from yt_dlp import YoutubeDL
 
 from ..config import Config, load_config
+from . import instagram
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,9 @@ class VideoMeta:
     channel_id: str | None
     published_at: str | None
     duration_s: int | None
+    # Instagram only: the post caption, indexed alongside the speech because a
+    # reel's caption often carries its main text.
+    caption: str | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +51,8 @@ _WATCH_URL_TEMPLATE = "https://www.youtube.com/watch?v={video_id}"
 
 
 def _build_url(video_id: str) -> str:
+    if video_id.startswith(instagram.PREFIX):
+        return instagram.reel_url(video_id)
     return _WATCH_URL_TEMPLATE.format(video_id=video_id)
 
 
@@ -166,6 +172,9 @@ def list_channel_entries(
     `limit=None` means no cap. Raises ValueError if the URL is a single video.
     """
     cfg = cfg or load_config()
+    if instagram.is_instagram_url(url) and not instagram.reel_id(url):
+        user = instagram.username(url)
+        return f"@{user}", [ChannelEntry(**r) for r in instagram.list_reels(user, limit)]
     info = _flat_extract(url, cfg)
     if not info:
         return "", []
@@ -185,18 +194,26 @@ def list_channel_entries(
     return source_title, entries
 
 
-def expand_url_to_video_ids(url: str, cfg: Config | None = None) -> list[str]:
+def expand_url_to_video_ids(
+    url: str, cfg: Config | None = None, limit: int | None = None
+) -> list[str]:
     """Expand a channel/playlist/video URL into a list of video IDs.
 
     For a single video URL, returns [video_id].
     For a playlist or channel URL, returns the contained video IDs in order.
+    Instagram: a reel URL gives ['ig:<shortcode>'], an account URL its reels
+    (pinned first, then newest). `limit` (falsy = all) keeps only the first N.
     """
     cfg = cfg or load_config()
+    if instagram.is_instagram_url(url):
+        if rid := instagram.reel_id(url):
+            return [rid]
+        return [r["id"] for r in instagram.list_reels(instagram.username(url), limit)]
     info = _flat_extract(url, cfg)
     if not info:
         return []
     if info.get("_type") in ("playlist", "multi_video"):
-        return [e.id for e in _entries_from_info(info)]
+        return [e.id for e in _entries_from_info(info)][: limit or None]
     if info.get("id"):
         return [info["id"]]
     return []
@@ -264,14 +281,20 @@ def fetch_video_metadata(video_id: str, cfg: Config | None = None) -> VideoMeta:
     }
     with YoutubeDL(opts) as ydl:
         info = ydl.extract_info(_build_url(video_id), download=False)
+    # yt-dlp titles every reel "Video by <user>"; its caption names it better.
+    caption = (
+        info.get("description") if video_id.startswith(instagram.PREFIX) else None
+    )
     return VideoMeta(
-        id=info["id"],
-        url=info.get("webpage_url") or _build_url(info["id"]),
-        title=info.get("title") or info["id"],
+        # The requested id, not info["id"]: a reel's must keep its ig: prefix.
+        id=video_id,
+        url=info.get("webpage_url") or _build_url(video_id),
+        title=instagram.caption_title(caption) or info.get("title") or video_id,
         channel=info.get("channel") or info.get("uploader") or "Unknown",
         channel_id=info.get("channel_id"),
         published_at=info.get("upload_date"),
         duration_s=int(info["duration"]) if info.get("duration") else None,
+        caption=caption,
     )
 
 
@@ -286,6 +309,9 @@ def download_audio(
     opts = {
         "quiet": True,
         "no_warnings": True,
+        # yt-dlp draws its progress bar on stdout even when quiet; under the
+        # MCP server stdout is the JSON-RPC channel, so one bar breaks it.
+        "noprogress": True,
         "format": "bestaudio/best",
         "outtmpl": outtmpl,
         "noplaylist": True,

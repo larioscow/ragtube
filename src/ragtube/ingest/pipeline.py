@@ -16,7 +16,7 @@ from ..topics.tagger import (
     build_excerpt,
     build_excerpt_from_text,
 )
-from .chunker import Chunk, chunk_segments
+from .chunker import Chunk, Segment, chunk_segments
 from .frames import FrameExtractionError, extract_frames
 from .vision import VisionDescriber, VisionError
 from .transcripts import fetch_transcript
@@ -139,10 +139,20 @@ def _make_tagger(cfg: Config) -> TaggingClient | None:
 
 
 def ingest_url(
-    url: str, cfg: Config | None = None, *, with_frames: bool = False
+    url: str,
+    cfg: Config | None = None,
+    *,
+    with_frames: bool = False,
+    limit: int | None = None,
 ) -> IngestReport:
+    """Ingest a video/playlist/channel or an Instagram reel/account.
+
+    `limit` (falsy = all) keeps only the first N of a channel, playlist, or
+    account (newest first; an account's pinned reels lead); already-ingested
+    ones still count toward N.
+    """
     cfg = cfg or load_config()
-    video_ids = expand_url_to_video_ids(url, cfg)
+    video_ids = expand_url_to_video_ids(url, cfg, limit=limit)
     if not video_ids:
         log.warning("No videos found for URL: %s", url)
         return IngestReport(url=url)
@@ -207,6 +217,10 @@ def _ingest_single_video(
     log.info("Ingesting %s", video_id)
     meta = fetch_video_metadata(video_id, cfg)
     segments, source = fetch_transcript(video_id, cfg)
+    if meta.caption:
+        # A reel's caption is often its main text (and the only text when the
+        # audio is just music), so it is chunked and embedded with the speech.
+        segments = [Segment(0.0, 0.0, f"Caption: {meta.caption}\n"), *segments]
     if not segments:
         raise RuntimeError(f"No transcript content extracted for {video_id}")
 

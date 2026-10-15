@@ -15,7 +15,8 @@ def test_short_input_produces_single_chunk():
     assert len(chunks) == 1
     assert chunks[0].start_s == 0.0
     assert chunks[0].end_s == 2.0
-    assert "hello" in chunks[0].text and "world" in chunks[0].text
+    # Joined with a space, not glued into "helloworld".
+    assert chunks[0].text == "hello world"
     assert chunks[0].index == 0
 
 

@@ -25,7 +25,10 @@ from .picker import select_videos
 from .search import search as search_kb
 from .store import db as store
 
-app = typer.Typer(no_args_is_help=True, help="Local YouTube RAG knowledge base.")
+app = typer.Typer(
+    no_args_is_help=True,
+    help="Local RAG knowledge base over YouTube videos and Instagram reels.",
+)
 console = Console()
 
 
@@ -57,9 +60,16 @@ def ingest(
         "--with-frames",
         help="Also extract key frames for visual context in search results.",
     ),
+    limit: int = typer.Option(
+        0,
+        "--limit",
+        "-n",
+        min=0,
+        help="Only the first N, newest first; an account's pinned reels lead (0 = all).",
+    ),
 ) -> None:
-    """Ingest a YouTube channel, playlist, or single video."""
-    _print_ingest_report(ingest_url(url, with_frames=with_frames))
+    """Ingest a YouTube video, playlist, or channel, or an Instagram reel or account."""
+    _print_ingest_report(ingest_url(url, with_frames=with_frames, limit=limit))
 
 
 def _print_frames_report(report: FramesReport, verb: str) -> None:
@@ -97,7 +107,7 @@ def pick(
         help="Max entries to fetch from the channel/playlist (0 = all).",
     ),
 ) -> None:
-    """Interactively pick videos from a channel or playlist to ingest."""
+    """Interactively pick videos from a channel, playlist, or Instagram account."""
     cfg = load_config()
     store.init_db(cfg)
 

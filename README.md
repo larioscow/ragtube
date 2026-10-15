@@ -1,6 +1,6 @@
 # ragtube
 
-A local knowledge base over YouTube videos you pick, available to Claude Code and other MCP clients. It pulls transcripts, embeds them, and lets your agent search across them; answers come from your sources, with the video and channel cited. Everything stays on your machine except the embedding and tagging calls to OpenAI.
+A local knowledge base over YouTube videos and Instagram reels you pick, available to Claude Code and other MCP clients. It pulls transcripts, embeds them, and lets your agent search across them; answers come from your sources, with the video and channel cited. Everything stays on your machine except the embedding and tagging calls to OpenAI.
 
 ## Install
 
@@ -38,7 +38,11 @@ Or add it under `mcpServers` in your client config:
 uv run ragtube ingest "https://www.youtube.com/watch?v=<id>"
 uv run ragtube ingest "https://www.youtube.com/@<handle>"
 
-# choose which videos from a channel/playlist to add
+# add an Instagram reel, or an account's reels (--limit N keeps the first N)
+uv run ragtube ingest "https://www.instagram.com/reel/<code>/"
+uv run ragtube ingest "https://www.instagram.com/<username>/" --limit 20
+
+# choose which videos (or reels) from a channel/playlist/account to add
 uv run ragtube pick "https://www.youtube.com/@<handle>"
 
 # search (add --json for raw output)
@@ -64,7 +68,21 @@ LLM call. Re-ingesting a video that's already stored does nothing.
 - `list_sources()` — every video with its topics, concepts, and summary.
 - `get_transcript(video_id)` — the full transcript of one stored video.
 - `discover_videos(query, limit?)` — search YouTube for videos to add (does not add them).
-- `ingest_url(url, with_frames?)` — add a video, playlist, or channel.
+- `ingest_url(url, with_frames?, limit?)` — add a video, playlist, or channel, or an Instagram reel or account.
+
+## Instagram
+
+An Instagram reel URL (`/reel/<code>/`, `/p/<code>/`) adds that reel; an
+account URL (`instagram.com/<username>/`) adds the account's reels in profile
+order, pinned ones first, then newest. Reels are stored with `ig:<code>` ids,
+so `get_transcript("ig:<code>")` and `ragtube remove ig:<code>` work as they do
+for videos, and the username is the channel (`ragtube remove @<username>`).
+
+Reels have no caption tracks, so they're always transcribed with Whisper, and
+the post caption is indexed with the speech: for a music-only reel, the caption
+is the text. No Instagram login is needed, so private accounts can't be added.
+If Instagram rate-limits a long run, the failed reels show up in the report;
+running the same command again skips the reels already stored.
 
 ## Key frames
 
